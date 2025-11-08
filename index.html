@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NLP-to-SQL Co-pilot</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+        h1 {
+            color: #2c3e50;
+            font-weight: 600;
+        }
+        .container {
+            display: flex;
+            gap: 20px;
+            width: 100%;
+            max-width: 1200px;
+        }
+        .config-panel {
+            flex: 1;
+            background: #fff;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            height: fit-content;
+        }
+        .chat-panel {
+            flex: 2;
+            display: flex;
+            flex-direction: column;
+        }
+        textarea {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 14px;
+            resize: vertical;
+        }
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #555;
+        }
+        #schema-input {
+            height: 200px;
+            margin-bottom: 20px;
+        }
+        #prompt-input {
+            height: 80px;
+        }
+        #chat-window {
+            flex-grow: 1;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            padding: 20px;
+            height: 500px;
+            overflow-y: auto;
+            margin-bottom: 20px;
+        }
+        #chat-form {
+            display: flex;
+            gap: 10px;
+        }
+        #chat-form textarea {
+            flex-grow: 1;
+        }
+        #chat-form button {
+            padding: 0 25px;
+            font-size: 16px;
+            font-weight: 600;
+            color: #fff;
+            background-color: #007bff;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        #chat-form button:hover {
+            background-color: #0056b3;
+        }
+        .message {
+            margin-bottom: 15px;
+            padding: 12px;
+            border-radius: 8px;
+            line-height: 1.5;
+        }
+        .message.user {
+            background-color: #e9f5ff;
+            border: 1px solid #cce4ff;
+            color: #004085;
+            text-align: right;
+        }
+        .message.ai {
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+        }
+        .message.error {
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+            font-weight: bold;
+        }
+        pre {
+            background-color: #2c3e50;
+            color: #f8f8f2;
+            padding: 15px;
+            border-radius: 6px;
+            overflow-x: auto;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 14px;
+        }
+        code {
+            font-family: 'Courier New', Courier, monospace;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🧠 NLP-to-SQL Co-pilot</h1>
+    
+    <div class="container">
+        
+        <div class="config-panel">
+            <h2>Configuration</h2>
+            <label for="schema-input">1. Paste Schema:</label>
+            <textarea id="schema-input" placeholder="Example:&#10;DBO.EMPLOYEE (ID, NAME, Address, Phone number, City, Dept)&#10;DBO.DEPARTMENT (ID, DeptName, Location)">DBO.EMPLOYEE (ID, NAME, Address, Phone number, City, Dept)</textarea>
+            
+            <div style="background: #fff3cd; border: 1px solid #ffeeba; color: #856404; padding: 10px; border-radius: 6px; font-size: 13px;">
+                <strong>Note:</strong> Schema is sent to the API. Do not use sensitive production schemas.
+            </div>
+        </div>
+
+        <div class="chat-panel">
+            <div id="chat-window">
+                <div class="message ai">
+                    Hello! I'm ready. Please enter your database schema on the left and your first prompt below.
+                </div>
+            </div>
+            
+            <form id="chat-form">
+                <textarea id="prompt-input" placeholder="Example: Give me all the names of employees" required></textarea>
+                <button type="submit">Send</button>
+            </form>
+        </div>
+
+    </div>
+
+    <script>
+        const chatForm = document.getElementById('chat-form');
+        const promptInput = document.getElementById('prompt-input');
+        const schemaInput = document.getElementById('schema-input');
+        const chatWindow = document.getElementById('chat-window');
+
+        // Backend API URL
+        const API_URL = 'http://127.0.0.1:5000/generate-sql';
+
+        chatForm.addEventListener('submit', handleSubmit);
+
+        async function handleSubmit(e) {
+            e.preventDefault();
+            
+            const prompt = promptInput.value.trim();
+            const schema = schemaInput.value.trim();
+            
+            if (!prompt || !schema) {
+                addMessage('Please provide both a schema and a prompt.', 'error');
+                return;
+            }
+
+            // Add user's message to chat
+            addMessage(prompt, 'user');
+            
+            // Clear the input and show loading
+            promptInput.value = '';
+            const loadingMessage = addMessage('Generating SQL...', 'ai');
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ schema, prompt }),
+                });
+
+                // Remove loading message
+                loadingMessage.remove();
+
+                if (!response.ok) {
+                    const err = await response.json();
+                    throw new Error(err.error || `HTTP error! Status: ${response.status}`);
+                }
+
+                // The server sends back the JSON text directly.
+                // We parse it here.
+                const data = await response.json(); 
+
+                if (data.error) {
+                    addMessage(`Error: ${data.error}`, 'error');
+                } else {
+                    // Success! Add the AI's response to the chat
+                    addAiResponse(data.explanation, data.sql);
+                }
+
+            } catch (error) {
+                loadingMessage.remove();
+                addMessage(`Failed to connect to the backend: ${error.message}`, 'error');
+            }
+        }
+
+        function addMessage(text, type) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+            messageDiv.textContent = text;
+            chatWindow.appendChild(messageDiv);
+            chatWindow.scrollTop = chatWindow.scrollHeight; // Auto-scroll
+            return messageDiv;
+        }
+
+        function addAiResponse(explanation, sql) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message ai';
+            
+            // Add explanation
+            const explanationP = document.createElement('p');
+            explanationP.textContent = explanation;
+            messageDiv.appendChild(explanationP);
+            
+            // Add SQL in a <pre><code> block
+            const pre = document.createElement('pre');
+            const code = document.createElement('code');
+            code.textContent = sql;
+            pre.appendChild(code);
+            messageDiv.appendChild(pre);
+            
+            chatWindow.appendChild(messageDiv);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+    </script>
+
+</body>
+</html>
