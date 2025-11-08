@@ -1,0 +1,40 @@
+# ------------------------------------
+# Configuration and Environment Files
+# ------------------------------------
+# Prevents sensitive API keys from being pushed
+.env
+
+# ------------------------------------
+# Python / Flask / pip Files
+# ------------------------------------
+# Virtual environment folders
+venv
+.venv
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.pyc
+
+# Distribution / packaging
+.Python
+env/
+build/
+develop-eggs/
+dist/
+*.egg-info
+
+# Logs and SQLite databases
+*.log
+*.sqlite
+
+# ------------------------------------
+# IDE and OS Files
+# ------------------------------------
+# macOS system files
+.DS_Store
+
+# Windows system files
+Thumbs.db
+
+# Visual Studio Code
+.vscode/
